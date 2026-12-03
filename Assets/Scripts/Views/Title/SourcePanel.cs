@@ -219,6 +219,9 @@ public class SourcePanel : MonoBehaviour
         }
     }
 
+    //Something is selected in the list (music is not required, unlike Play)
+    public bool HasSelectedMods => SelectedItem != null && !string.IsNullOrWhiteSpace(SelectedItem.Value);
+
     public void CheckPlayBtn()
     {
         if(PlayBtn.interactable == false && !string.IsNullOrWhiteSpace(SelectedItem.Value)

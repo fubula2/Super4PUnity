@@ -25,6 +25,7 @@ public class HelpPanel : MonoBehaviour
             InnerHelpPanelRect.sizeDelta.y * HelpPanelTransitionSpeed);
 
         SoundFXName = soundFXName;
+        ApplyContent();
 
         IsHelpOpen = false;
         IsHelpTransitionComplete = true;
@@ -43,6 +44,8 @@ public class HelpPanel : MonoBehaviour
             InnerHelpPanelRect.sizeDelta = Vector2.zero;
             HelpPanelTextGroup.gameObject.SetActive(false);
             gameObject.SetActive(true);
+            //Drawn above everything else, so the artist link and other corner buttons do not poke through the help box
+            transform.SetAsLastSibling();
 
             IsHelpOpen = true;
             IsHelpTransitionComplete = false;
@@ -82,6 +85,79 @@ public class HelpPanel : MonoBehaviour
                 IsHelpTransitionComplete = true;
                 MainController.MC.UpdateDelegate -= TransitionHelpPanel;
             }
+        }
+    }
+
+    //--Help text written for this device--
+    private void ApplyContent()
+    {
+        var group = HelpPanelTextGroup.transform;
+        var platform = HelpPlatformInfo.Current;
+        if(group.Find("KeyboardSection") != null) { ApplyPlayHelp(group, platform); }
+        else if(group.Find("CreatePresetSection") != null) { ApplyMenuHelp(group, platform); }
+    }
+
+    //Playing: the old key list and mode pictures give way to generated text (controls and poses on the left, modes on the right)
+    private void ApplyPlayHelp(Transform group, HelpPlatform platform)
+    {
+        var keyboard = group.Find("KeyboardSection");
+        var template = keyboard.Find("KeysText").GetComponent<Text>();
+        keyboard.gameObject.SetActive(false);
+        var blocks = group.Find("BlockSection");
+        if(blocks != null) { blocks.gameObject.SetActive(false); }
+
+        NewColumn(group, template, "HelpControlsText", HelpContent.PlayControls(platform) + "\n\n" + HelpContent.PlayPoses(platform), -405f);
+        NewColumn(group, template, "HelpModesText", HelpContent.PlayModes(), 405f);
+    }
+
+    private static void NewColumn(Transform group, Text template, string name, string content, float x, int fontSize = 20)
+    {
+        var text = Instantiate(template, group);
+        text.name = name;
+        var rt = text.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(x, 325f);
+        rt.sizeDelta = new Vector2(740f, 640f);
+        text.text = content;
+        text.fontSize = fontSize;
+        text.lineSpacing = 1.1f;
+        text.alignment = TextAnchor.UpperLeft;
+        //Best fit picks the biggest size that still shows everything in the box
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 10;
+        text.resizeTextMaxSize = fontSize;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        text.supportRichText = true;
+        text.gameObject.SetActive(true);
+    }
+
+    //Mod manager: the preset notes move into a left column (their own wording), and a right column explains importing, exporting and the buttons
+    private void ApplyMenuHelp(Transform group, HelpPlatform platform)
+    {
+        string Read(string section, string label, string body)
+        {
+            var l = group.Find(section + "/" + label);
+            var t = group.Find(section + "/" + body);
+            var heading = l != null ? l.GetComponent<Text>().text.Trim().TrimEnd(':') : string.Empty;
+            var content = t != null ? t.GetComponent<Text>().text.Trim() : string.Empty;
+            return "<b>" + heading + "</b>\n" + content;
+        }
+
+        var template = group.Find("CreatePresetSection/CreatePresetTxt")?.GetComponent<Text>();
+        if(template == null) { return; }
+        var left = Read("CreatePresetSection", "CreatePresetLabel", "CreatePresetTxt") + "\n\n" +
+                   Read("EditPresetSection", "EditPresetLabel", "EditPresetTxt") + "\n\n" +
+                   Read("WarningSection", "WarningLabel", "WarningTxt").Replace("\r", string.Empty);
+
+        //The clones are made before the old texts are hidden, so they start out visible
+        NewColumn(group, template, "HelpPresetsText", left, -405f, 19);
+        NewColumn(group, template, "HelpTipsText", HelpContent.MenuTips(platform), 405f, 19);
+        foreach(var name in new[] { "CreatePresetSection", "EditPresetSection", "WarningSection", "HelpMsgTxt" })
+        {
+            var old = group.Find(name);
+            if(old != null) { old.gameObject.SetActive(false); }
         }
     }
 }

@@ -104,8 +104,7 @@ public class MainController : MonoBehaviour
 
     public void StopMusic()
     {
-        MusicPlayer.time = VoiceAudioPlayer.time = 0;
-        MusicPlayer.Stop();
+        MusicPlayer.Stop();   //stopping rewinds; setting the time of a player with no clip only logs a warning
         VoiceAudioPlayer.Stop();
         MusicPlayer.clip = VoiceAudioPlayer.clip = null;
     }
@@ -114,7 +113,7 @@ public class MainController : MonoBehaviour
     {
         //Phones draw at the screen's own size; forcing a desktop resolution would stretch the picture
         if(MobileLayout.Active) { return; }
-        var aspectRes = (AspectResolution)res;
+        var aspectRes = ResolutionChoices.At(ResolutionChoices.IndexOf((AspectResolution)res));
         var isFullscreen = GameDataManager.GM.PlyrConfigData.IsFullscreen;
 
         switch(aspectRes) {
@@ -134,7 +133,7 @@ public class MainController : MonoBehaviour
                 SwitchResolutionChecker(1920, 1080, isFullscreen);
                 break;
             case AspectResolution.ElevenForty:
-                SwitchResolutionChecker(2560, 1140, isFullscreen);
+                SwitchResolutionChecker(2560, 1440, isFullscreen);
                 break;
             case AspectResolution.FourK:
                 SwitchResolutionChecker(3840, 2160, isFullscreen);
@@ -150,6 +149,10 @@ public class MainController : MonoBehaviour
             if(isFullscreen) {
                 width = Screen.currentResolution.width;
                 height = Screen.currentResolution.height;
+            }
+            else
+            {
+                (width, height) = WindowFit.Windowed(width, height, Display.main.systemWidth, Display.main.systemHeight);
             }
             Screen.SetResolution(width, height, isFullscreen);
         }

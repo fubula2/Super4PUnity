@@ -41,9 +41,9 @@ public class ParallaxBackground : MonoBehaviour
             secondarySprite.sortingOrder += BaseLayerIndex;
         }
 
-        //The scrolling pattern is sized for 16:9; on a wider screen it is scaled up to still cover the whole picture
-        var coverScale = Mathf.Max(1f, ((float)Screen.width / Mathf.Max(1, Screen.height)) / (16f / 9f));
-        if(coverScale > 1f) { (transform.parent != null ? transform.parent : transform).localScale *= coverScale; }
+        coverTarget = transform.parent != null ? transform.parent : transform;
+        baseScale = coverTarget.localScale;
+        CoverScreen();
 
         InitialPos = transform.localPosition;
 
@@ -56,8 +56,23 @@ public class ParallaxBackground : MonoBehaviour
         //TODO: Add update listener to main controller
     }
 
+    private Transform coverTarget;
+    private Vector3 baseScale;
+    private int coveredWidth, coveredHeight;
+
+    //The scrolling pattern is sized for 16:9; on a wider screen it is scaled up to still cover the whole picture.
+    //Redone whenever the window changes (full screen, a new resolution), or black shows at the edges.
+    private void CoverScreen()
+    {
+        coveredWidth = Screen.width; coveredHeight = Screen.height;
+        var coverScale = Mathf.Max(1f, ((float)Screen.width / Mathf.Max(1, Screen.height)) / (16f / 9f));
+        coverTarget.localScale = baseScale * (coverScale * 1.02f);   //a little extra so no thin line shows at an edge
+    }
+
     void Update()
     {
+        if(Screen.width != coveredWidth || Screen.height != coveredHeight) { CoverScreen(); }
+
         var nextPosition = transform.localPosition + Velocity * Time.deltaTime;
 
         if((Mathf.Sign(Velocity.x) > 0 && nextPosition.x > FinalPos.x) || (Mathf.Sign(Velocity.x) < 0 && nextPosition.x < FinalPos.x)) {

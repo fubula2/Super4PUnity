@@ -41,6 +41,12 @@ public static class BuildMac
         var ok = report.summary.result == BuildResult.Succeeded;
 
         if(ok && !dev) { ok = Package(version, universal ? "universal" : "arm64"); }
+        //A development build uses the mods folder beside it: add the packaged default music there, leaving existing files alone
+        if(ok && dev)
+        {
+            AddMissing("Packaging/mods", "Builds/macOS/mods");
+            Directory.CreateDirectory("Builds/macOS/mods/voices");
+        }
         EditorApplication.Exit(ok ? 0 : 1);
     }
 
@@ -74,6 +80,19 @@ public static class BuildMac
             && Run("/usr/bin/ditto", "-c", "-k", "--keepParent", "--norsrc", "--noextattr", "--noqtn", "--noacl", release, zip)
             && Cleanup("Builds/macOS/staging")
             && Log("Release files: " + release + " and " + zip);
+    }
+
+    private static void AddMissing(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        if(!Directory.Exists(source)) { return; }
+
+        foreach(var file in Directory.GetFiles(source))
+        {
+            var target = Path.Combine(destination, Path.GetFileName(file));
+            if(!Path.GetFileName(file).StartsWith(".") && !File.Exists(target)) { File.Copy(file, target); }
+        }
+        foreach(var dir in Directory.GetDirectories(source)) { AddMissing(dir, Path.Combine(destination, Path.GetFileName(dir))); }
     }
 
     private static void CopyFolder(string source, string destination)

@@ -34,7 +34,7 @@ public class CharacterPanel : MonoBehaviour
     private CharacterListItem SelectedItem;
 
     private float ItemHeight;
-    private float InitialListHeight;
+    private float fittedTop = -1f, fittedHeight = -1f;
 
     private readonly int PANEL_WIDTH = 260;
 
@@ -69,7 +69,7 @@ public class CharacterPanel : MonoBehaviour
         }
         ResizeScrollView();
 
-        var firstIndex = PlaybackStyle != PlaybackStyle.Random ? 0 : UnityEngine.Random.Range(0, ContentListItems.Count);
+        var firstIndex = PlaybackStyle != PlaybackStyle.Random ? 0 : UnityEngine.Random.Range(0, ContentListItems.Count);   //the mixed styles start at the first, like Order
         OnSelectItem(firstIndex, false, false);
 
         return ContentListItems.Count;
@@ -110,6 +110,11 @@ public class CharacterPanel : MonoBehaviour
 
                 case(PlaybackStyle.Random):
                     index = UnityEngine.Random.Range(0, ContentListItems.Count);
+                    break;
+
+                case(PlaybackStyle.HalfRandom):
+                case(PlaybackStyle.LightRandom):
+                    index = RandomMix.Pick(index, ContentListItems.Count, PlaybackStyleInfo.RandomChance(PlaybackStyle), UnityEngine.Random.value, n => UnityEngine.Random.Range(0, n));
                     break;
             }
         }
@@ -174,6 +179,11 @@ public class CharacterPanel : MonoBehaviour
         highlighter.transform.localPosition = new Vector3(prevX, InitialHighlighterPos.y - (ItemHeight * index), 0);   
     }
 
+    //The clips of the character that is playing, of the one coming next, and of the one whose poses are listed
+    public List<string> ActiveVideoPaths => ActiveItem != null ? ActiveItem.VideoPaths : new List<string>();
+    public List<string> NextVideoPaths => NextItem != null ? NextItem.VideoPaths : new List<string>();
+    public List<string> ListedVideoPaths => SelectedItem != null ? SelectedItem.VideoPaths : ActiveVideoPaths;
+
     //Called with NextCharacterIndex
     public string GetVideoPath(int index)
     {
@@ -182,18 +192,7 @@ public class CharacterPanel : MonoBehaviour
 
     public void TogglePlaybackStyle()
     {
-        switch(PlaybackStyle)
-        {
-            case(PlaybackStyle.Loop):
-                SetPlaybackStyle(PlaybackStyle.Order);
-                break;
-            case(PlaybackStyle.Order):
-                SetPlaybackStyle(PlaybackStyle.Random);
-                break;
-            case(PlaybackStyle.Random):
-                SetPlaybackStyle(PlaybackStyle.Loop);
-                break;
-        }
+        SetPlaybackStyle(PlaybackStyleInfo.Next(PlaybackStyle));
         VideoController.VC.OnToggleCharStyle();
     }
 
@@ -215,21 +214,29 @@ public class CharacterPanel : MonoBehaviour
                 break;    
         }
         PlaybackStyle = style;
-        var styleName = Enum.GetName(typeof(PlaybackStyle), PlaybackStyle);
-        PlaybackStyleBtnTxt.text = styleName;
-        PlaybackStyleBtnImg.sprite = SpriteLibrary.SL.GetSpriteByName(styleName + "Button");
+        PlaybackStyleBtnTxt.text = PlaybackStyleInfo.Label(style);
+        PlaybackStyleBtnTxt.resizeTextForBestFit = true; PlaybackStyleBtnTxt.resizeTextMinSize = 10; PlaybackStyleBtnTxt.resizeTextMaxSize = Mathf.Max(PlaybackStyleBtnTxt.fontSize, 10);
+        PlaybackStyleBtnImg.sprite = SpriteLibrary.SL.GetSpriteByName(PlaybackStyleInfo.SpriteName(style));
+        PlaybackStyleBtnImg.color = PlaybackStyleInfo.Tint(style);
     }
 
     private void ResizeScrollView()
     {
-        var charPanelRect = ListPanel.GetComponent<RectTransform>();
-        InitialListHeight = charPanelRect.rect.height;
-        var deltaListHeight = (ItemHeight * ContentListItems.Count) - InitialListHeight;
-        
-        if(deltaListHeight > 0) {
-            charPanelRect.offsetMin = new Vector2(charPanelRect.offsetMin.x, charPanelRect.offsetMin.y - deltaListHeight);
-        }
+        DrawerFit.SizeContent(ListPanel.GetComponent<RectTransform>(), ItemHeight * ContentListItems.Count, CharPanel.GetComponent<RectTransform>().rect.height);
     }
+
+    //Keeps the list within the video picture and above the sound bar
+    public void FitTo(float pictureHeight, float barTop)
+    {
+        var drawer = CharPanel.GetComponent<RectTransform>();
+        var (top, height) = DrawerFit.For(drawer, pictureHeight, barTop);
+        if(Mathf.Abs(top - fittedTop) < 0.5f && Mathf.Abs(height - fittedHeight) < 0.5f) { return; }
+        fittedTop = top; fittedHeight = height;
+        DrawerFit.Place(drawer, top, height);
+        ResizeScrollView();
+    }
+
+    public void SetVisible(bool visible) { if(IsVisible != visible) { ToggleCharPanel(); } }
 
     public void ToggleCharPanel()
     {

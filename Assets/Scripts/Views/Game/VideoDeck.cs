@@ -12,6 +12,8 @@ public class VideoDeck : MonoBehaviour
     private const double MobileSeekThreshold = 0.35;   //seconds of drift before a phone is worth a seek
     //Phones draw into a smaller buffer (see VideoBufferPolicy)
     private static (int Width, int Height)? bufferSize;
+    //Phones, and computers in performance mode, sync the video to the music with as few player calls as possible
+    private static bool LowPower => MobileLayout.Active || GameDataManager.GM.PlyrConfigData.PerformanceMode;
     private static (int Width, int Height) Buffer => bufferSize ??= VideoBufferPolicy.For(SystemInfo.systemMemorySize, MobileLayout.Active);   //first used after Awake: SystemInfo cannot run in a field initializer
     private static int DefaultWidth => Buffer.Width;
     private static int DefaultHeight => Buffer.Height;
@@ -47,6 +49,7 @@ public class VideoDeck : MonoBehaviour
     private AudioSource musicClock;
     private string queuedPath;
     private bool retiring;
+    private bool switchPending;   //a click asked for the queued clip to play as soon as it is ready
     private float syncTimer;
     private float volume = 1f;
     private float prevVolume = 1f;
@@ -66,10 +69,13 @@ public class VideoDeck : MonoBehaviour
         next = CreateSlot("VideoB", canvasObj.transform);
         volume = GameDataManager.GM.PlyrConfigData.VideoVolume;
         prevVolume = volume;
-        SetFill(MobileLayout.Active && GameDataManager.GM.PlyrConfigData.VideoFillScreen, false);
+        SetFill(MobileLayout.Active && SavedFill, false);
     }
 
     public bool FillScreen { get; private set; }
+
+    //The saved choice for the way the phone is held now
+    private static bool SavedFill => MobileOrientation.IsPortrait ? GameDataManager.GM.PlyrConfigData.VideoFillPortrait : GameDataManager.GM.PlyrConfigData.VideoFillScreen;
 
     //Phones: the picture fills the whole screen (cropped at the edges) or is shown whole, centred, with bars. Computers keep full height.
     public void SetFill(bool fill, bool save = true)
@@ -79,7 +85,8 @@ public class VideoDeck : MonoBehaviour
         Layout(next);
         if(save)
         {
-            GameDataManager.GM.PlyrConfigData.VideoFillScreen = fill;
+            if(MobileOrientation.IsPortrait) { GameDataManager.GM.PlyrConfigData.VideoFillPortrait = fill; }
+            else { GameDataManager.GM.PlyrConfigData.VideoFillScreen = fill; }
             GameDataManager.GM.SavePlyrCfgData();
         }
     }
@@ -135,6 +142,12 @@ public class VideoDeck : MonoBehaviour
 
         queuedPath = videoPath;
         TryPrepareQueued();
+    }
+
+    //Play the queued clip now instead of at the end of the current one (as soon as it is ready)
+    public void SwitchNow()
+    {
+        switchPending = queuedPath != null;
     }
 
     public void PlayVideos()
@@ -301,8 +314,19 @@ public class VideoDeck : MonoBehaviour
         OnCycleComplete?.Invoke();
     }
 
-    private void Swap()
+    //Switching in the last moments of a bar would seek to the very end of the new clip; wait for the next bar to start
+    private bool FarFromBarEnd()
     {
+        if(!musicClock.isPlaying) { return true; }
+        var bar = VideoSync.BarLength(next.Length);
+        return bar - VideoSync.Phase(musicClock.time, bar) > 0.3;
+    }
+
+    //midBar: the switch was asked for by a click, so the new clip must join the music wherever it is in the bar.
+    //(At a loop boundary the music is near the start, and only a small catch-up is wanted.)
+    private void Swap(bool midBar = false)
+    {
+        switchPending = false;
         var old = current;
         current = next;
         next = old;
@@ -314,8 +338,8 @@ public class VideoDeck : MonoBehaviour
         SetSpeed(1f);
 
         //Every seek makes a phone's player stall for a moment, so phones skip the small catch-up seek
-        var seekFrom = MobileLayout.Active ? MobileSeekThreshold : 0.05;
-        if(phase > seekFrom && phase < bar / 2) { current.Player.time = phase; }
+        var seekFrom = LowPower ? MobileSeekThreshold : 0.05;
+        if(midBar ? phase > 0.05 : phase > seekFrom && phase < bar / 2) { current.Player.time = phase; }
 
         current.Image.enabled = true;
         current.Image.transform.SetAsLastSibling();
@@ -361,7 +385,7 @@ public class VideoDeck : MonoBehaviour
         var drift = VideoSync.Drift(current.Player.time, musicClock.time, bar);
         var correction = VideoSync.Decide(drift, bar, current.Player.time);
         //Small drift is left alone on phones: a seek stalls their player for longer than the drift is noticeable
-        if(MobileLayout.Active && Math.Abs(drift) < MobileSeekThreshold) { return; }
+        if(LowPower && Math.Abs(drift) < MobileSeekThreshold) { return; }
         if(correction.Kind == SyncKind.Seek) { current.Player.time = correction.SeekTime; }
     }
 
@@ -375,8 +399,19 @@ public class VideoDeck : MonoBehaviour
         if(Screen.width != laidOutWidth || Screen.height != laidOutHeight)
         {
             laidOutWidth = Screen.width; laidOutHeight = Screen.height;
+            if(MobileLayout.Active) { FillScreen = SavedFill; }   //each way of holding the phone has its own choice
             Layout(current);
             Layout(next);
+        }
+
+        if(switchPending)
+        {
+            if(queuedPath == null) { switchPending = false; }
+            else if(!holding && NextIsReadyToSwap() && FarFromBarEnd())
+            {
+                Swap(true);
+                OnCycleComplete?.Invoke();
+            }
         }
 
         if(holding)
@@ -409,7 +444,7 @@ public class VideoDeck : MonoBehaviour
         var drift = VideoSync.Drift(current.Player.time, musicClock.time, bar);
         var correction = VideoSync.Decide(drift, bar, current.Player.time);
         //Phones skip the speed nudges: every speed change is a call into the system player, which costs more than the small drift it fixes
-        if(MobileLayout.Active && correction.Kind == SyncKind.Nudge) { correction = new SyncCorrection(SyncKind.None, 1f, 0); }
+        if(LowPower && correction.Kind == SyncKind.Nudge) { correction = new SyncCorrection(SyncKind.None, 1f, 0); }
         switch(correction.Kind)
         {
             case SyncKind.None: SetSpeed(1f); break;
@@ -433,6 +468,9 @@ public class VideoDeck : MonoBehaviour
         return string.Format("clip {0}x{1} @{2:F0}fps  buffer {3}x{4}  t={5:F2}/{6:F2}  speed {7:F2}  {8}",
             p.width, p.height, p.frameRate, current.Texture.width, current.Texture.height, p.time, current.Length, p.playbackSpeed, p.isPlaying ? "playing" : "paused") + (LastError != null ? "\nERROR " + LastError : string.Empty);
     }
+
+    //The picture's height on screen, in pixels
+    public float PictureHeight => current != null ? current.Image.rectTransform.sizeDelta.y : Screen.height;
 
     public double CurrentTime => current != null ? current.Player.time : -1;
     public bool CurrentPlaying => current != null && current.Player.isPlaying;

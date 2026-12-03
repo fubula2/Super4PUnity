@@ -117,6 +117,29 @@ public class MusicPanel : MonoBehaviour
         MusicDropdown.value = TrackIndex;
     }
 
+    private float lift;
+
+    //Raises the bar off the bottom edge, whether it is open or folded down
+    public void SetLift(float value)
+    {
+        if(Mathf.Approximately(value, lift)) { return; }
+        MainPanel.GetComponent<RectTransform>().anchoredPosition += new Vector2(0f, value - lift);
+        lift = value;
+    }
+
+    //Where the bar's top edge is on screen, in pixels
+    public float TopOnScreen
+    {
+        get
+        {
+            var corners = new Vector3[4];
+            MainPanel.GetComponent<RectTransform>().GetWorldCorners(corners);
+            return corners[1].y;
+        }
+    }
+
+    public void SetVisible(bool visible) { if(IsVisible != visible) { ToggleMusicPanel(); } }
+
     public void ToggleMusicPanel()
     {
         var rect = MainPanel.GetComponent<RectTransform>();

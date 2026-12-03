@@ -3,12 +3,12 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-//Makes a series name react to a double click (opens its page) and highlights it on hover
+//Makes a series name react to a click (opens its page) and highlights it on hover
 public class SeriesLink : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
 {
     public Text Label;
 
-    public event Action DoubleClicked;
+    public event Action Clicked;
 
     private Color normal;
     private bool captured;
@@ -16,7 +16,7 @@ public class SeriesLink : MonoBehaviour, IPointerClickHandler, IPointerEnterHand
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        if(eventData.clickCount == 2) { DoubleClicked?.Invoke(); }
+        if(eventData.button == PointerEventData.InputButton.Left && eventData.clickCount == 1) { Clicked?.Invoke(); }   //a second quick click must not open the page twice
     }
 
     public void OnPointerEnter(PointerEventData eventData)

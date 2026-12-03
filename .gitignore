@@ -61,3 +61,16 @@ sysinfo.txt
 crashlytics-build.properties
 # macOS folder metadata
 .DS_Store
+
+# Never commit signing keys, credentials or local secrets
+*.keystore
+*.jks
+*.pfx
+*.p12
+*.pem
+*.key
+*.mobileprovision
+.env
+.env.*
+*credentials*
+*secrets*

@@ -30,15 +30,13 @@ public class PosePanel : MonoBehaviour
     private string NextBlockSpriteName;
 
     private float ItemHeight;
-    private float InitialListHeight;
-    private float InitialOffsetMinY;
+    private float fittedTop = -1f, fittedHeight = -1f;
     private bool IsVisible;
     private readonly int PANEL_WIDTH = 260;
 
     public void Initialize()
     {
         IsVisible = true;
-        InitialListHeight = InitialOffsetMinY = -1;
         ContentListItems = new List<PoseListItem>();
         DefaultBlockSpriteName = "WhiteButton";
         NextBlockSpriteName = "YellowSelectedButton";
@@ -75,10 +73,67 @@ public class PosePanel : MonoBehaviour
             poseItem.BlockImg.sprite = SpriteLibrary.SL.GetSpriteByName(DefaultBlockSpriteName);
             poseItem.NumText.text = (i+1).ToString();
             poseItem.BlockBtn.onClick.AddListener(() => OnSelectItem(poseIndex, true));
+
+            //Hold the button, or right-click it (two-finger click on a trackpad), to switch the pose off or on
+            poseItem.BlockBtn.onRightClick.RemoveAllListeners();
+            poseItem.BlockBtn.onRightClick.AddListener(() => TogglePoseDisabled(poseIndex));
+            poseItem.BlockBtn.onLongPress.RemoveAllListeners();
+            poseItem.BlockBtn.onLongPress.AddListener(() => TogglePoseDisabled(poseIndex));
+            poseItem.BlockBtn.EnableLongPress = true;
             
             ContentListItems.Add(poseItem);
         }
         ResizeScrollView(ContentListItems.Count);
+        ApplyDisabledLook();
+    }
+
+    //--Poses the player switched off--
+    private static readonly Color DisabledBtnColor = new Color(1f, 1f, 1f, 0.35f);
+    private static readonly Color DisabledTxtColor = new Color(0.85f, 0.25f, 0.25f, 0.8f);
+
+    private List<string> ListedClips => VideoController.VC.CharacterPanel.ListedVideoPaths;
+
+    public void TogglePoseDisabled(int index)
+    {
+        var clips = ListedClips;
+        if(index < 0 || index >= clips.Count) { return; }
+        var keys = GameDataManager.GM.PlyrConfigData.DisabledPoseKeys;
+        var path = clips[index];
+
+        if(!DisabledPoses.IsDisabled(keys, path) && !DisabledPoses.CanDisable(clips, keys, path))
+        {
+            VideoController.VC.ShowNotice("At least one pose has to stay on.");
+            return;
+        }
+        var off = DisabledPoses.Toggle(keys, path);
+        GameDataManager.GM.SavePlyrCfgData();
+        VideoController.VC.ShowNotice(off ? "Pose " + (index + 1) + " is skipped now. Hold it or right-click it to turn it back on." : "Pose " + (index + 1) + " is back on.");
+
+        if(!off) { ResetLook(ContentListItems[index]); }
+        ApplyDisabledLook();
+        VideoController.VC.OnPoseEnabledChanged();
+    }
+
+    private void ResetLook(PoseListItem item)
+    {
+        if(item == ActiveItem) { return; }
+        if(item == NextItem) { item.BlockImg.color = Color.white; item.NumText.color = Color.white; }
+        else { item.BlockImg.color = DefaultBtnColor; item.NumText.color = DefaultTxtColor; }
+    }
+
+    //Switched-off poses are dimmed with a red number (the pose that is playing right now keeps its normal look)
+    public void ApplyDisabledLook()
+    {
+        if(ContentListItems == null || VideoController.VC == null || VideoController.VC.CharacterPanel == null) { return; }
+        var clips = ListedClips;
+        var keys = GameDataManager.GM.PlyrConfigData.DisabledPoseKeys;
+        for(var i = 0; i < ContentListItems.Count; i++)
+        {
+            var item = ContentListItems[i];
+            var off = i < clips.Count && DisabledPoses.IsDisabled(keys, clips[i]);
+            if(off && item != ActiveItem) { item.BlockImg.color = DisabledBtnColor; item.NumText.color = DisabledTxtColor; }
+            else if(!off && item.NumText.color == DisabledTxtColor) { ResetLook(item); }
+        }
     }
 
 
@@ -138,7 +193,7 @@ public class PosePanel : MonoBehaviour
             NextItem = null;
         }
 
-        //Debug.Log("Styling Complete");
+        ApplyDisabledLook();
     }
 
     //Strictly styling of button
@@ -164,7 +219,7 @@ public class PosePanel : MonoBehaviour
         ActiveItem.BlockImg.color = Color.white;
         ActiveItem.NumText.color = Color.white;
 
-        //Debug.Log("Active set: " + index);
+        ApplyDisabledLook();
     }
     public void SetNextPose(int index)
     {
@@ -188,23 +243,12 @@ public class PosePanel : MonoBehaviour
             
         }
 
-        //Debug.Log("Next set: " + index);
+        ApplyDisabledLook();
     }
 
     public void TogglePlaybackStyle()
     {
-        switch(PlaybackStyle)
-        {
-            case(PlaybackStyle.Loop):
-                SetPlaybackStyle(PlaybackStyle.Order);
-                break;
-            case(PlaybackStyle.Order):
-                SetPlaybackStyle(PlaybackStyle.Random);
-                break;
-            case(PlaybackStyle.Random):
-                SetPlaybackStyle(PlaybackStyle.Loop);
-                break;
-        }
+        SetPlaybackStyle(PlaybackStyleInfo.Next(PlaybackStyle));
         VideoController.VC.OnTogglePoseStyle();
         
         if(SelectedItem != null) { 
@@ -230,29 +274,30 @@ public class PosePanel : MonoBehaviour
                 break;    
         }
         PlaybackStyle = style;
-        var styleName = Enum.GetName(typeof(PlaybackStyle), PlaybackStyle);
-        PlaybackStyleBtnTxt.text = styleName;
-        PlaybackStyleBtnImg.sprite = SpriteLibrary.SL.GetSpriteByName(styleName + "Button");
+        PlaybackStyleBtnTxt.text = PlaybackStyleInfo.Label(style);
+        PlaybackStyleBtnTxt.resizeTextForBestFit = true; PlaybackStyleBtnTxt.resizeTextMinSize = 10; PlaybackStyleBtnTxt.resizeTextMaxSize = Mathf.Max(PlaybackStyleBtnTxt.fontSize, 10);
+        PlaybackStyleBtnImg.sprite = SpriteLibrary.SL.GetSpriteByName(PlaybackStyleInfo.SpriteName(style));
+        PlaybackStyleBtnImg.color = PlaybackStyleInfo.Tint(style);
     }
 
     private void ResizeScrollView(int listCount)
     {
-        var posePanelRect = ListPanel.GetComponent<RectTransform>();
-
-        if(InitialListHeight == -1) { 
-            InitialListHeight = posePanelRect.rect.height;
-            InitialOffsetMinY = posePanelRect.offsetMin.y; 
-        }
-
         VerticalScrollbar.value = 1;
-        var deltaListHeight = (ItemHeight * listCount) - InitialListHeight;
-
-        if(deltaListHeight > 0) {
-            posePanelRect.offsetMin = new Vector2(posePanelRect.offsetMin.x, InitialOffsetMinY - deltaListHeight);
-        } else {
-            posePanelRect.offsetMin = new Vector2(posePanelRect.offsetMin.x, InitialOffsetMinY);
-        }
+        DrawerFit.SizeContent(ListPanel.GetComponent<RectTransform>(), ItemHeight * listCount, MainPanel.GetComponent<RectTransform>().rect.height);
     }
+
+    //Keeps the list within the video picture and above the sound bar
+    public void FitTo(float pictureHeight, float barTop)
+    {
+        var drawer = MainPanel.GetComponent<RectTransform>();
+        var (top, height) = DrawerFit.For(drawer, pictureHeight, barTop);
+        if(Mathf.Abs(top - fittedTop) < 0.5f && Mathf.Abs(height - fittedHeight) < 0.5f) { return; }
+        fittedTop = top; fittedHeight = height;
+        DrawerFit.Place(drawer, top, height);
+        ResizeScrollView(ContentListItems.Count);
+    }
+
+    public void SetVisible(bool visible) { if(IsVisible != visible) { TogglePosePanel(); } }
 
     public void TogglePosePanel()
     {

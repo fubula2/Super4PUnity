@@ -17,11 +17,11 @@ Get the latest build from the [Releases](../../releases) page. Each download is 
 
 - **Smooth playback.** Clips switch without a pause and stay locked to the music's 4-second bar.
 - **Get Mods.** Browse the community library from inside the app, with a Characters tab and a Music tab.
-  - Search, sort (Default / Newest / Oldest), double-click a series name to open its page.
+  - Search, sort (Default / Newest / Oldest), click a series name to open its page.
   - Downloads zip or rar packs in the background with a progress bar, a queue and notifications. Folder shares let you pick several packs at once, and you choose which characters to import.
   - The Music tab shows the music pack as folders you can expand and collapse; tracks download straight into `mods/music`.
 - **Mods next to the app.** The `mods` folder (with `music` and `voices`) always sits beside the app. A "Mods Folder" button lets you pick another one, and "Refresh" reloads it.
-- **Window and full screen.** Resize or maximize the window freely. F11 switches full screen on and off in the menu and the player; in the player a double click does the same, and a size picker sits at the top centre (it hides with the other controls when you press U).
+- **Window and full screen.** Resize or maximize the window freely. F (or F11 on Windows and Linux) switches full screen on and off in the menu and the player; in the player a double click does the same, and the window size list is in the player's settings (gear button).
 - **Frame rate option** (30 or 60) under Display Settings.
 - **Update notice.** The app tells you when a newer version is released; it never updates itself silently.
 - **Phone support.** Touch layout, pinch to switch between fit and fill, double tap to hide the controls.

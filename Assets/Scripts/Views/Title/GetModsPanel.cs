@@ -21,7 +21,7 @@ public class GetModsPanel : MonoBehaviour
     public Text HeaderTemplate;
     public Dialog Dialog;
 
-    private const string Hint = "Tip: double-click a series name to open its page in your browser.";
+    private const string Hint = "Tip: click a series name to open its page in your browser.";
     private const float RowHeight = 56f;
     private const float HeaderHeight = 60f;
     private const float StateRefreshInterval = 0.25f;
@@ -69,6 +69,7 @@ public class GetModsPanel : MonoBehaviour
         HeaderTemplate.gameObject.SetActive(false);
         BuildTabs();
         StyleCloseButton();
+        FlattenButtons();
         Root.SetActive(false);
     }
 
@@ -125,6 +126,16 @@ public class GetModsPanel : MonoBehaviour
         label.alignment = TextAnchor.MiddleCenter;
         label.horizontalOverflow = HorizontalWrapMode.Overflow;
         label.verticalOverflow = VerticalWrapMode.Overflow;
+    }
+
+    //The buttons in this window are plain flat colours (the usual button picture has rivets); the row template is included, so its copies are flat too
+    private void FlattenButtons()
+    {
+        foreach(var button in Root.GetComponentsInChildren<Button>(true))
+        {
+            var image = button.GetComponent<Image>();
+            if(image != null) { image.sprite = null; }
+        }
     }
 
     private void StyleTabs()
@@ -264,7 +275,7 @@ public class GetModsPanel : MonoBehaviour
                 row.Bind(entry);
                 var captured = entry;
                 row.ActionButton.onClick.AddListener(() => OnAction(captured, row));
-                row.SeriesLink.DoubleClicked += () => OpenInBrowser(captured);
+                row.SeriesLink.Clicked += () => OpenInBrowser(captured);
                 items.Add(new Item { Object = row.gameObject, Row = row, Group = groupIndex });
                 if(!string.IsNullOrEmpty(entry.IconFile)) { iconQueue.Enqueue(row); }
             }

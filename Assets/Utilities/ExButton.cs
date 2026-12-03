@@ -31,6 +31,43 @@ namespace UnityEngine.UI
 
         //public ButtonClickedEvent onRightClick;
 
+        //Holding the button down for a moment (touch, mouse or trackpad)
+        [SerializeField]
+        private ButtonClickedEvent m_OnLongPress = new ButtonClickedEvent();
+        public ButtonClickedEvent onLongPress { get { return m_OnLongPress; } set { m_OnLongPress = value; } }
+        public bool EnableLongPress;
+        public float LongPressSeconds = 0.6f;
+        private float pressStart = -1f;
+        private bool longPressFired;
+
+        override public void OnPointerDown(PointerEventData eventData)
+        {
+            base.OnPointerDown(eventData);
+            longPressFired = false;
+            if(EnableLongPress && IsActive() && IsInteractable() && eventData.button == PointerEventData.InputButton.Left) { pressStart = Time.unscaledTime; }
+        }
+
+        override public void OnPointerUp(PointerEventData eventData)
+        {
+            base.OnPointerUp(eventData);
+            pressStart = -1f;
+        }
+
+        override public void OnPointerExit(PointerEventData eventData)
+        {
+            base.OnPointerExit(eventData);
+            pressStart = -1f;
+        }
+
+        private void Update()
+        {
+            if(pressStart < 0f || Time.unscaledTime - pressStart < LongPressSeconds) { return; }
+            pressStart = -1f;
+            longPressFired = true;
+            UISystemProfilerApi.AddMarker("Button.onLongPress", this);
+            onLongPress.Invoke();
+        }
+
         protected ExButton()
         {
             //onClick = new ButtonClickedEvent();
@@ -53,6 +90,9 @@ namespace UnityEngine.UI
         {
             if (!IsActive() || !IsInteractable())
                 return;
+
+            //The release after a long press is not a click
+            if (longPressFired) { longPressFired = false; return; }
 
             if (eventData.button == PointerEventData.InputButton.Left)
                 LeftClick();

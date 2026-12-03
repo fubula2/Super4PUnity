@@ -41,6 +41,13 @@ public class InputController : MonoBehaviour, InputActionHub.IPlayerActions
     {
         if(!context.performed) { return; }
     }
+    //Cmd+F is already the Mac player's own full screen shortcut; acting on its F as well would switch straight back
+    protected static bool IsSystemShortcut()
+    {
+        var keyboard = UnityEngine.InputSystem.Keyboard.current;
+        return keyboard != null && (keyboard.leftCommandKey.isPressed || keyboard.rightCommandKey.isPressed);
+    }
+
     public virtual void OnFullscreen(CallbackContext context)
     {
         if(!context.performed) { return; }

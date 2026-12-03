@@ -37,6 +37,7 @@ public sealed class PendingPrompt
     public string Note;   //extra line shown under the title (import: skipped items)
     public string Title;
     public IReadOnlyList<string> Names;
+    public IReadOnlyList<string> Icons;   //select: each name's picture file in the unpacked folder (null when it has none)
     internal readonly TaskCompletionSource<IReadOnlyList<string>> Selection = new TaskCompletionSource<IReadOnlyList<string>>();
     internal readonly TaskCompletionSource<ConflictChoice> Conflict = new TaskCompletionSource<ConflictChoice>();
 
@@ -52,7 +53,8 @@ public sealed class DownloadNotification
     public bool CanRefresh;
     public string ModsDir;
 
-    //Update notices reuse the toast: Download opens the release page, Skip hides this version
+    //Update notices reuse the toast: Download opens the release page, Skip hides this version.
+    //A failed download also sets Url (its link).
     public bool IsUpdate;
     public string Url;
     public string Version;
@@ -201,7 +203,7 @@ public static class DownloadManager
     {
         if(!ImportPolicy.NeedsPrompt(names.Count, request.NamesKnown)) { return names; }
 
-        var p = new PendingPrompt { Kind = PromptKind.Select, Title = request.Title, Names = names };
+        var p = new PendingPrompt { Kind = PromptKind.Select, Title = request.Title, Names = names, Icons = FindIcons(request, names) };
         lock(Gate) { prompt = p; }
         try { return p.Selection.Task.Wait(Timeout.Infinite, ct) ? p.Selection.Task.Result : null; }
         finally { lock(Gate) { if(prompt == p) { prompt = null; } } }
@@ -211,10 +213,25 @@ public static class DownloadManager
     private static IReadOnlyList<string> SelectImport(DownloadRequest request, ImportPreview preview, CancellationToken ct)
     {
         request.Preview = preview;
-        var p = new PendingPrompt { Kind = PromptKind.Select, IsImport = true, Title = request.Title, Names = preview.Names, Note = ImportNote(preview) };
+        var p = new PendingPrompt { Kind = PromptKind.Select, IsImport = true, Title = request.Title, Names = preview.Names, Note = ImportNote(preview), Icons = FindIcons(request, preview.Names) };
         lock(Gate) { prompt = p; }
         try { return p.Selection.Task.Wait(Timeout.Infinite, ct) ? p.Selection.Task.Result : null; }
         finally { lock(Gate) { if(prompt == p) { prompt = null; } } }
+    }
+
+    //The unpacked (not yet installed) mods sit under the work folder; a picture that cannot be read is simply left out
+    private static IReadOnlyList<string> FindIcons(DownloadRequest request, IReadOnlyList<string> names)
+    {
+        try
+        {
+            var dirs = PackLocator.FindCharDirs(Path.Combine(request.WorkDir, "extract"));
+            return names.Select(name =>
+            {
+                var dir = dirs.FirstOrDefault(d => Path.GetFileName(d) == name);
+                return dir == null ? null : MediaFiles.IconIn(dir, name.Substring(name.LastIndexOf('_') + 1));
+            }).ToList();
+        }
+        catch(Exception e) when(e is IOException || e is UnauthorizedAccessException) { return names.Select(n => (string)null).ToList(); }
     }
 
     private static string ImportNote(ImportPreview preview)
@@ -282,6 +299,8 @@ public static class DownloadManager
             return new DownloadNotification { Text = text, CanRefresh = true, ModsDir = request.ModsDir };
         }
         if(result.Error == "Cancelled.") { return new DownloadNotification { Text = request.Title + ": cancelled" }; }
-        return new DownloadNotification { Text = request.Title + ": " + result.Error, IsError = true };
+        //A failed download carries its link, so the player can open it in a browser or copy it
+        var link = request.Kind == DownloadKind.Pack ? request.PageUrl : request.Kind == DownloadKind.Music ? request.FileUrl : null;
+        return new DownloadNotification { Text = request.Title + ": " + result.Error, IsError = true, Url = link };
     }
 }

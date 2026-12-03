@@ -38,6 +38,7 @@ public class DownloadHud : MonoBehaviour
     private Color versionNormalColor;
     private bool versionColorSet;
     private static bool updateChecked;
+    private bool listsNeedRefresh;   //a download finished: the Chars and Music lists should pick it up
     private ReleaseInfo pendingUpdate;   //a newer release waiting for the pop-up to be free
     private readonly Queue<DownloadNotification> toasts = new Queue<DownloadNotification>();
     private DownloadNotification shownToast;
@@ -103,18 +104,29 @@ public class DownloadHud : MonoBehaviour
         UpdatePrompt();
         UpdateUpdateCheck();
         UpdateToasts();
+        RefreshListsWhenIdle();
+    }
+
+    //New mods and music appear in the lists by themselves, keeping what is ticked. Waits while a pop-up is open or the player is typing.
+    private void RefreshListsWhenIdle()
+    {
+        if(!listsNeedRefresh || Dialog.IsOpen || !GameDataManager.IsPlayerDataLoaded) { return; }
+        var mods = FindObjectOfType<ModPanel>();
+        if(mods != null && mods.IsSearching) { return; }
+        listsNeedRefresh = false;
+        if(mods != null) { mods.RefreshList(); }
+        var music = FindObjectOfType<MusicManagerPanel>();
+        if(music != null) { music.RefreshList(); }
     }
 
     private void OnToastPrimary()
     {
-        if(shownToast != null && shownToast.IsUpdate)
+        if(shownToast != null && (shownToast.IsUpdate || IsFailedLink(shownToast)))
         {
             Application.OpenURL(shownToast.Url);
             DismissToast();
             return;
         }
-        GameDataManager.GM.RefreshMods();
-        MainController.MC.GoToScene("Title");
     }
 
     private void OnToastSecondary()
@@ -125,6 +137,13 @@ public class DownloadHud : MonoBehaviour
             GameDataManager.GM.PlyrConfigData.SkippedUpdateVersion = shownToast.Version;
             GameDataManager.GM.SavePlyrCfgData();
             ShowToast(new DownloadNotification { Text = "OK, you won't be reminded about v" + shownToast.Version + "." });
+            return;
+        }
+        if(IsFailedLink(shownToast))
+        {
+            GUIUtility.systemCopyBuffer = shownToast.Url;
+            ToastText.text = "Link copied.";
+            toastTimer = ErrorToastSeconds;
             return;
         }
         if(!string.IsNullOrEmpty(shownToast.ModsDir)) { Application.OpenURL(new Uri(shownToast.ModsDir).AbsoluteUri); }
@@ -149,11 +168,62 @@ public class DownloadHud : MonoBehaviour
         folder.anchoredPosition = new Vector2(-closeLeft + 0f, folder.anchoredPosition.y);
         refresh.anchoredPosition = new Vector2(-(closeLeft + folder.sizeDelta.x + gap), refresh.anchoredPosition.y);
 
+        refreshX = refresh.anchoredPosition.x;
+
         var text = ToastText.rectTransform;
         var toastWidth = ((RectTransform)Toast.transform).sizeDelta.x;
         var refreshLeft = toastWidth - (closeLeft + folder.sizeDelta.x + gap + refresh.sizeDelta.x);
-        text.sizeDelta = new Vector2(refreshLeft - gap - text.anchoredPosition.x, text.sizeDelta.y);
+        textWidthWithButtons = refreshLeft - gap - text.anchoredPosition.x;
+        textWidthAlone = toastWidth - closeLeft - text.anchoredPosition.x;   //no buttons: the text runs up to the close button
+        textWidthWithFolder = textWidthAlone - FolderIconWidth - gap;
+
+        ToastClose.GetComponent<Image>().sprite = null;   //flat red, no rivets
+        actionSprite = ToastRefresh.GetComponent<Image>().sprite;
+
+        //Long messages shrink to stay inside the notice instead of spilling over its top and bottom
+        text.anchorMin = new Vector2(text.anchorMin.x, 0f);
+        text.anchorMax = new Vector2(text.anchorMax.x, 1f);
+        text.offsetMin = new Vector2(text.offsetMin.x, 4f);
+        text.offsetMax = new Vector2(text.offsetMax.x, -4f);
+        ToastText.resizeTextForBestFit = true; ToastText.resizeTextMinSize = 9; ToastText.resizeTextMaxSize = ToastText.fontSize;
+        ToastText.horizontalOverflow = HorizontalWrapMode.Wrap; ToastText.verticalOverflow = VerticalWrapMode.Truncate;
+        var box = ToastShowFolder.GetComponent<Image>();
+        folderSprite = box.sprite; folderColor = box.color; folderWidth = folder.sizeDelta.x;
     }
+
+    private const float FolderIconWidth = 70f;
+    private float textWidthWithFolder, folderWidth, refreshX;
+    private Sprite actionSprite;
+    private Sprite folderSprite;
+    private Color folderColor;
+    private Image folderIcon;
+
+    //On the finished-download notice "Show folder" is just the folder symbol; on the update notice the button is "Skip version"
+    private void ShowFolderAsIcon(bool icon, string iconPath)
+    {
+        var texture = Resources.Load<Texture2D>(iconPath);
+        if(texture == null) { return; }
+        if(folderIcon == null)
+        {
+            var go = new GameObject("FolderIcon", typeof(RectTransform));
+            go.transform.SetParent(ToastShowFolder.transform, false);
+            var art = (RectTransform)go.transform;
+            art.anchorMin = art.anchorMax = art.pivot = new Vector2(0.5f, 0.5f);
+            art.sizeDelta = new Vector2(42f, 42f);
+            folderIcon = go.AddComponent<Image>();
+            folderIcon.raycastTarget = false;
+        }
+        if(folderIcon.sprite == null || folderIcon.sprite.texture != texture) { folderIcon.sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f); }
+        folderIcon.gameObject.SetActive(icon);
+        var rt = (RectTransform)ToastShowFolder.transform;
+        rt.sizeDelta = new Vector2(icon ? FolderIconWidth : folderWidth, rt.sizeDelta.y);
+        var box = ToastShowFolder.GetComponent<Image>();
+        box.sprite = icon ? null : folderSprite;
+        box.color = icon ? new Color(1f, 1f, 1f, 0f) : folderColor;
+        ToastShowFolder.GetComponentInChildren<Text>(true).enabled = !icon;
+    }
+
+    private float textWidthWithButtons, textWidthAlone;
 
     private void UpdateStrip()
     {
@@ -194,6 +264,7 @@ public class DownloadHud : MonoBehaviour
                 p.Names.Select(CharDisplayName.From).ToList(), p.IsImport ? "Confirm import" : "Import selected",
                 chosen => { promptDialogOpen = false; p.CompleteSelect(chosen.Select(i => p.Names[i]).ToList()); },
                 "Cancel import", () => { promptDialogOpen = false; p.CompleteSelect(null); }, cancelIsRed: true);
+            Dialog.OfferIcons(p.Icons);
         }
         else
         {
@@ -299,7 +370,7 @@ public class DownloadHud : MonoBehaviour
         {
             while(DownloadManager.TryTakeNotification(out var n))
             {
-                if(n.CanRefresh) { GameDataManager.GM.ReloadCharDirsOnly(); }
+                if(n.CanRefresh) { GameDataManager.GM.ReloadCharDirsOnly(); listsNeedRefresh = true; }
                 toasts.Enqueue(n);
             }
         }
@@ -322,13 +393,25 @@ public class DownloadHud : MonoBehaviour
         ToastText.text = n.Text;
         ToastBackground.color = n.IsError ? new Color(0.45f, 0.08f, 0.08f, 1f) : toastColor;
 
-        var showButtons = n.CanRefresh || n.IsUpdate;
-        ToastRefresh.GetComponentInChildren<Text>().text = n.IsUpdate ? "Download" : refreshLabel;
+        var failedLink = IsFailedLink(n);
+        if(failedLink) { toastTimer = UpdateToastSeconds; }   //time to reach for the buttons
+        var showButtons = n.CanRefresh || n.IsUpdate || failedLink;
+        ToastRefresh.GetComponentInChildren<Text>().text = n.IsUpdate ? "Download" : failedLink ? "Open link" : refreshLabel;
         ToastShowFolder.GetComponentInChildren<Text>().text = n.IsUpdate ? "Skip version" : folderLabel;
-        ToastRefresh.gameObject.SetActive(showButtons);
+        //New downloads appear in the lists by themselves, so a finished one offers only its folder
+        ToastRefresh.gameObject.SetActive(n.IsUpdate || failedLink);
         ToastShowFolder.gameObject.SetActive(showButtons);
+        ShowFolderAsIcon(!n.IsUpdate, failedLink ? "Icons/copy" : "Icons/folder");
+        //"Open link" sits right beside the narrow copy symbol; the update notice keeps its two wide buttons
+        var refresh = (RectTransform)ToastRefresh.transform;
+        refresh.anchoredPosition = new Vector2(failedLink ? refreshX + folderWidth - FolderIconWidth : refreshX, refresh.anchoredPosition.y);
+        ToastRefresh.GetComponent<Image>().sprite = failedLink ? null : actionSprite;   //"Open link" is flat, like the close button
+        var textWidth = n.IsUpdate || failedLink ? textWidthWithButtons : n.CanRefresh ? textWidthWithFolder : textWidthAlone;
+        ToastText.rectTransform.sizeDelta = new Vector2(textWidth, ToastText.rectTransform.sizeDelta.y);
         Toast.SetActive(true);
     }
+
+    private static bool IsFailedLink(DownloadNotification n) { return n.IsError && !string.IsNullOrEmpty(n.Url); }
 
     private void DismissToast()
     {

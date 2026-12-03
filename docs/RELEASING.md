@@ -64,6 +64,14 @@ or installs anything by itself.
 4. Commit, tag `v<version>` and push. The tag must match the version: the app's update notice compares the latest release's tag with its own version.
 5. Create the GitHub release for that tag, use the release notes as its description, and attach the four packages.
 
+## iOS (sideload with AltStore)
+
+- Build: `Unity -batchmode -nographics -projectPath . -executeMethod BuildIos.Build`. It needs the iOS Build Support module and, for the last step, the full Xcode app (not only the command-line tools). Unity writes the Xcode project to `Builds/iOS/xcode`; the script then archives it without signing and wraps the app as `Builds/iOS/Super4PUnity_v<ver>_ios.ipa`. Without Xcode it stops after the Xcode project.
+- The IPA is unsigned on purpose: AltStore signs it with the installer's own Apple ID. Bundle id `Super4PUnity.app`, iOS 15 or newer, landscape only, 64-bit.
+- Mods live in the app's Documents folder, shown in the Files app (Files > On My iPhone > Super4PUnity > mods) because file sharing is switched on in the Info.plist (`BuildIos.AddFileSharing`). The default music track is packaged and copied on first launch, as on Android.
+- Installing: put AltServer on a Mac or PC, install AltStore on the iPhone, then open the IPA with AltStore (My Apps > +). A free Apple ID's apps expire after 7 days and must be refreshed in AltStore; a free account can have three sideloaded apps at once.
+- Not yet run on a device.
+
 ## Import from device
 The Mods Folder button opens a menu: Import files, Open mods folder, and (desktop) Choose mods folder. Import files asks for characters or music. Characters: pick `.zip`/`.rar` files or folders; they are extracted or copied into a temp folder, the player confirms what was picked and then which `CHAR_*` mods were found, and only `CHAR_*` folders are installed. Music: pick `.ogg`/`.mp3` files, copied flat into `mods/music`.
 - Windows/macOS use PowerShell/osascript dialogs; Linux needs `zenity` or `kdialog` installed (a message says so otherwise).

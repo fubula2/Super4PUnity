@@ -75,6 +75,193 @@ public class Dialog : MonoBehaviour
         Root.SetActive(true);
     }
 
+    private const float ChecklistRowHeight = 52f;
+    private const float IconTile = 130f;
+    private Button viewButton;
+    private readonly List<Sprite> pickSprites = new List<Sprite>();
+    private Image hoverPreview;
+
+    //For a checklist of characters: a button that switches between names and icons. In names, pointing at a row shows its icon.
+    //paths lines up with the rows; null where a character has no picture.
+    public void OfferIcons(IReadOnlyList<string> paths)
+    {
+        if(paths == null || paths.Count != toggles.Count || paths.All(p => p == null)) { return; }
+        foreach(var path in paths) { pickSprites.Add(LoadSprite(path)); }
+
+        if(viewButton == null)
+        {
+            viewButton = Instantiate(ButtonAll, ButtonAll.transform.parent);
+            viewButton.name = "ViewBtn";
+            var vrt = (RectTransform)viewButton.transform;
+            var all = (RectTransform)ButtonAll.transform;
+            var none = (RectTransform)ButtonNone.transform;
+            const float extra = 40f;   //"Names" needs more room than "All" between the button's rivets
+            vrt.sizeDelta = new Vector2(all.sizeDelta.x + extra, all.sizeDelta.y);
+            vrt.anchoredPosition = new Vector2(all.anchoredPosition.x - (none.anchoredPosition.x - all.anchoredPosition.x), all.anchoredPosition.y);
+        }
+        viewButton.gameObject.SetActive(true);
+        viewButton.onClick = new Button.ButtonClickedEvent();
+        viewButton.onClick.AddListener(() =>
+        {
+            GameDataManager.GM.PlyrConfigData.PickListIcons = !GameDataManager.GM.PlyrConfigData.PickListIcons;
+            GameDataManager.GM.SavePlyrCfgData();
+            LayoutChoicesView();
+        });
+
+        for(var i = 0; i < toggles.Count; i++)
+        {
+            var index = i;
+            var hover = toggles[i].gameObject.AddComponent<HoverNotice>();
+            hover.Entered = () => ShowPreview(GameDataManager.GM.PlyrConfigData.PickListIcons ? null : pickSprites[index], (RectTransform)toggles[index].transform);
+            hover.Exited = () => ShowPreview(null, null);
+        }
+        LayoutChoicesView();
+    }
+
+    private static Sprite LoadSprite(string path)
+    {
+        if(path == null) { return null; }
+        try
+        {
+            var texture = new Texture2D(2, 2);
+            return texture.LoadImage(System.IO.File.ReadAllBytes(path)) ? Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f) : null;
+        }
+        catch(Exception e) when(e is System.IO.IOException || e is UnauthorizedAccessException) { return null; }
+    }
+
+    private void LayoutChoicesView()
+    {
+        var icons = GameDataManager.GM.PlyrConfigData.PickListIcons;
+        viewButton.GetComponentInChildren<Text>().text = icons ? "Names" : "Icons";   //what pressing it shows
+        ShowPreview(null, null);
+        Canvas.ForceUpdateCanvases();
+        var columns = Mathf.Max(1, Mathf.FloorToInt(ListContent.rect.width / IconTile));
+
+        for(var i = 0; i < toggles.Count; i++)
+        {
+            var rt = (RectTransform)toggles[i].transform;
+            var template = (RectTransform)ToggleTemplate.transform;
+            var box = (RectTransform)rt.Find("Background");
+            var templateBox = (RectTransform)template.Find("Background");
+            var label = rt.Find("Label").GetComponent<Text>();
+            var picture = rt.Find("Picture");
+            var tile = icons && pickSprites[i] != null;
+
+            if(icons)
+            {
+                rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.up;
+                rt.sizeDelta = new Vector2(IconTile - 6f, IconTile - 6f);
+                rt.anchoredPosition = new Vector2(i % columns * IconTile, -(i / columns) * IconTile);
+                box.anchorMin = box.anchorMax = Vector2.up;
+                box.anchoredPosition = new Vector2(20f, -20f);
+            }
+            else
+            {
+                rt.anchorMin = template.anchorMin; rt.anchorMax = template.anchorMax; rt.pivot = template.pivot;
+                rt.sizeDelta = template.sizeDelta;
+                rt.anchoredPosition = new Vector2(0, -i * ChecklistRowHeight);
+                box.anchorMin = templateBox.anchorMin; box.anchorMax = templateBox.anchorMax;
+                box.anchoredPosition = templateBox.anchoredPosition;
+            }
+
+            if(tile && picture == null)
+            {
+                var go = new GameObject("Picture", typeof(RectTransform));
+                go.transform.SetParent(rt, false);
+                go.transform.SetAsFirstSibling();   //under the tick box
+                var prt = (RectTransform)go.transform;
+                prt.anchorMin = Vector2.zero; prt.anchorMax = Vector2.one; prt.offsetMin = new Vector2(6f, 6f); prt.offsetMax = new Vector2(-6f, -6f);
+                var image = go.AddComponent<Image>();
+                image.sprite = pickSprites[i]; image.preserveAspect = true;
+                picture = go.transform;
+            }
+            if(picture != null) { picture.gameObject.SetActive(tile); }
+            label.enabled = !tile;   //a character without a picture keeps its name on the tile
+        }
+        var height = icons ? (toggles.Count + columns - 1) / columns * IconTile : toggles.Count * ChecklistRowHeight;
+        ListContent.sizeDelta = new Vector2(ListContent.sizeDelta.x, height);
+        ScrollToTop();
+    }
+
+    //The hovered character's picture, at the right end of its row
+    private void ShowPreview(Sprite sprite, RectTransform row)
+    {
+        if(sprite == null || row == null)
+        {
+            if(hoverPreview != null) { hoverPreview.gameObject.SetActive(false); }
+            return;
+        }
+        var box = (RectTransform)Root.transform.Find("Box");
+        if(hoverPreview == null)
+        {
+            var go = new GameObject("HoverPreview", typeof(RectTransform));
+            go.transform.SetParent(box, false);
+            hoverPreview = go.AddComponent<Image>();
+            hoverPreview.preserveAspect = true;
+            hoverPreview.raycastTarget = false;
+            ((RectTransform)go.transform).sizeDelta = new Vector2(120f, 120f);
+        }
+        hoverPreview.sprite = sprite;
+        hoverPreview.gameObject.SetActive(true);
+        hoverPreview.transform.SetAsLastSibling();
+        var y = box.InverseTransformPoint(row.TransformPoint(row.rect.center)).y;
+        var half = box.rect.height / 2f - 90f;
+        hoverPreview.transform.localPosition = new Vector3(box.rect.width / 2f - 75f, Mathf.Clamp(y, -half, half), 0f);
+    }
+
+    //A small box with two or three large cards side by side, each a choice with a line of detail under its name
+    public void ShowChoices(string title, string body, IReadOnlyList<(string Name, string Detail)> choices, Action<int> onPick, string cancelLabel, Action onCancel)
+    {
+        Prepare(title, body, true);
+        SizeBox(true);
+        var box = (RectTransform)Root.transform.Find("Box");
+        box.sizeDelta = new Vector2(SmallBox.x, ChoiceBoxHeight);   //room for the question above the cards
+        ListScroll.SetActive(false);
+        Bind(ButtonA, LabelA, null, null);
+        Bind(ButtonB, LabelB, cancelLabel, onCancel);
+        CenterButtons();
+
+        const float gap = 24f;
+        var width = (SmallBox.x - gap * (choices.Count + 1)) / choices.Count;
+        for(var i = 0; i < choices.Count; i++)
+        {
+            var index = i;
+            var card = new GameObject("Choice", typeof(RectTransform));
+            card.transform.SetParent(box, false);
+            var rt = (RectTransform)card.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(width, 140f);
+            rt.anchoredPosition = new Vector2((i - (choices.Count - 1) / 2f) * (width + gap), -24f);
+            var image = card.AddComponent<Image>();
+            image.color = CardYellow;
+            var button = card.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(() => { Hide(); onPick(index); });
+            CardText(rt, choices[i].Name, 34, 0.42f, 0.95f);
+            CardText(rt, choices[i].Detail, 20, 0.08f, 0.42f);
+            items.Add(card);
+        }
+        Root.SetActive(true);
+    }
+
+    private const float ChoiceBoxHeight = 430f;
+    private static readonly Color CardYellow = new Color(1f, 0.8f, 0f, 1f);
+    private static readonly Color CardBrown = new Color(0.34f, 0.25f, 0.03f, 1f);
+
+    //Text filling the card between two heights (0 bottom, 1 top)
+    private void CardText(RectTransform card, string value, int size, float from, float to)
+    {
+        var go = new GameObject("Text", typeof(RectTransform));
+        go.transform.SetParent(card, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = new Vector2(0f, from); rt.anchorMax = new Vector2(1f, to);
+        rt.offsetMin = new Vector2(12f, 0f); rt.offsetMax = new Vector2(-12f, 0f);
+        var text = go.AddComponent<Text>();
+        text.font = LabelB.font; text.color = CardBrown; text.alignment = TextAnchor.MiddleCenter;
+        Fit(text, value, 10, size);
+        text.raycastTarget = false;
+    }
+
     //Confirm gets the ticked indexes and is disabled while none are ticked. Entries start ticked unless initiallyTicked is false.
     //confirmLabelFor (optional) renders the confirm button's text from the current selection.
     public void ShowChecklist(string title, string body, IReadOnlyList<string> labels, string confirmLabel, Action<IReadOnlyList<int>> onConfirm, string cancelLabel, Action onCancel,
@@ -88,7 +275,7 @@ public class Dialog : MonoBehaviour
         baseConfirmLabel = confirmLabel;
         ListScroll.SetActive(true);
 
-        const float rowHeight = 52f;
+        const float rowHeight = ChecklistRowHeight;
         for(var i = 0; i < labels.Count; i++)
         {
             var toggle = Instantiate(ToggleTemplate, ListContent);
@@ -202,9 +389,11 @@ public class Dialog : MonoBehaviour
             scroll.vertical = !small && scrollDefaults.Value.Item1;
             scroll.horizontal = !small && scrollDefaults.Value.Item2;
         }
+        //Lists only scroll up and down: the sideways bar covered the last row
+        if(scroll != null) { scroll.horizontal = false; scroll.horizontalScrollbar = null; }
         foreach(Transform child in ListScroll.transform)
         {
-            if(child.name.StartsWith("Scrollbar")) { child.gameObject.SetActive(!small); }
+            if(child.name.StartsWith("Scrollbar")) { child.gameObject.SetActive(!small && !child.name.Contains("Horizontal")); }
         }
     }
 
@@ -215,6 +404,9 @@ public class Dialog : MonoBehaviour
         items.Clear();
         toggles.Clear();
         confirmLabelFor = null;
+        pickSprites.Clear();
+        if(viewButton != null) { viewButton.gameObject.SetActive(false); }
+        if(hoverPreview != null) { hoverPreview.gameObject.SetActive(false); }
         ButtonA.interactable = true;
         ButtonAll.gameObject.SetActive(false);
         ButtonNone.gameObject.SetActive(false);

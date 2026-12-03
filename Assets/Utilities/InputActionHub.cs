@@ -146,6 +146,17 @@ public class @InputActionHub : IInputActionCollection, IDisposable
                 },
                 {
                     ""name"": """",
+                    ""id"": ""7a3f2b9e-51c4-4d0a-9e68-2f1c8b5a4d17"",
+                    ""path"": ""<Keyboard>/f"",
+                    ""interactions"": ""Press"",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""Fullscreen"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
                     ""id"": ""a4a7a7ab-385f-4c19-8eee-5f62a6af57a4"",
                     ""path"": ""<Keyboard>/h"",
                     ""interactions"": ""Press"",

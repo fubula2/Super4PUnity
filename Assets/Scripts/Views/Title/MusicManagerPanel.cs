@@ -16,6 +16,7 @@ public class MusicManagerPanel : MonoBehaviour
     private List<ToggleListItem> ContentListItems;
     private float InitialContentListHeight;
     private float InitialContentListWidth;
+    private float InitialContentListOffsetMinY;
 
     
     void Start() {
@@ -29,6 +30,7 @@ public class MusicManagerPanel : MonoBehaviour
         var contentListRect = ContentList.GetComponent<RectTransform>();
         InitialContentListHeight = contentListRect.rect.height;
         InitialContentListWidth = contentListRect.rect.width;
+        InitialContentListOffsetMinY = contentListRect.offsetMin.y;
 
         var charDirs = GameDataManager.GM.CharDirs;
         var index = 0;
@@ -46,6 +48,20 @@ public class MusicManagerPanel : MonoBehaviour
         // }
         // SetSelectedMusic(musicStr);
 
+        index = BuildItems(musicFilePaths);
+        if(index == 0) {
+            NoMusicMsg.text = NoMusicMsg.text + GameDataManager.GM.GetMusicPath().CleanFolderPath();
+            NoMusicMsg.gameObject.SetActive(true);
+        }
+        var heightDiff = index * 45f - InitialContentListHeight;
+        if(heightDiff > 0) {
+            contentListRect.offsetMin = new Vector2(contentListRect.offsetMin.x, contentListRect.offsetMin.y - heightDiff);
+        }
+    }
+
+    private int BuildItems(List<string> musicFilePaths)
+    {
+        var index = 0;
         foreach(var musicFilePath in musicFilePaths)
         {
             var normalizedPath = musicFilePath.Replace('\\', '/');
@@ -57,14 +73,35 @@ public class MusicManagerPanel : MonoBehaviour
 
             index++;
         }
-        if(index == 0) {
-            NoMusicMsg.text = NoMusicMsg.text + GameDataManager.GM.GetMusicPath().CleanFolderPath();
-            NoMusicMsg.gameObject.SetActive(true);
+        return index;
+    }
+
+    //Re-reads the music list in place after a download: new tracks appear and ticked ones stay ticked
+    public void RefreshList()
+    {
+        if(ContentListItems == null) { return; }
+        var ticked = new HashSet<string>(ContentListItems.Where(i => i.Toggle.isOn).Select(i => i.Value));
+        foreach(var item in ContentListItems)
+        {
+            item.Toggle.onValueChanged.RemoveAllListeners();
+            item.Toggle.SetIsOnWithoutNotify(false);
+            ItemPooler.RepoolObject(item.gameObject);
         }
-        var heightDiff = index * 45f - InitialContentListHeight;
-        if(heightDiff > 0) {
-            contentListRect.offsetMin = new Vector2(contentListRect.offsetMin.x, contentListRect.offsetMin.y - heightDiff);
+        ContentListItems.Clear();
+
+        var count = BuildItems(GameDataManager.GM.GetMusicFilePaths());
+        ModCount = 0;
+        foreach(var item in ContentListItems)
+        {
+            if(!ticked.Contains(item.Value)) { continue; }
+            item.Toggle.SetIsOnWithoutNotify(true);
+            ModCount++;
         }
+        ModLabelTxt.text = "Music - " + ModCount;
+        NoMusicMsg.gameObject.SetActive(count == 0);
+        var rect = ContentList.GetComponent<RectTransform>();
+        var heightDiff = Mathf.Max(0f, count * 45f - InitialContentListHeight);
+        rect.offsetMin = new Vector2(rect.offsetMin.x, InitialContentListOffsetMinY - heightDiff);
     }
 
     public bool HasItemWithValue(string value)

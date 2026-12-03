@@ -38,7 +38,7 @@ public class ImportFlow
         if(picker == null) { dialog.Show("Import files", "Importing is not available on this device.", "OK", null); return; }
         if(picker.UnavailableReason != null) { dialog.Show("Import files", picker.UnavailableReason, "OK", null); return; }
 
-        dialog.ShowList("Import files", "What are you importing?", new[] { "Characters (.zip, .rar or folders)", "Music (.ogg, .mp3)" },
+        dialog.ShowChoices("Import files", "What are you importing?", new[] { ("Characters", ".zip, .rar or folders"), ("Music", ".ogg, .mp3") },
             index => { if(index == 0) { StartCharacters(); } else { StartMusic(); } }, "Cancel", null);
     }
 
@@ -47,8 +47,8 @@ public class ImportFlow
         music = false;
         picked.Clear();
         ignored = 0;
-        dialog.ShowList("Import characters", "Pick .zip or .rar files, or folders. Only folders named CHAR_ are imported.",
-            new[] { "Files (.zip, .rar)", "Char Folders" },
+        dialog.ShowChoices("Import characters", "Only folders named CHAR_ are imported.",
+            new[] { ("Files", ".zip or .rar"), ("Folders", "CHAR_ folders") },
             index => { if(index == 0) { picker.PickFiles(false, OnPicked); } else { picker.PickFolders(OnPicked); } },
             "Cancel", null);
     }

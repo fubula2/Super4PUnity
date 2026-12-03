@@ -25,6 +25,7 @@ public class LibraryRow : MonoBehaviour
     private Color defaultColor;
     private Color defaultLabelColor;
     private bool captured;
+    private Image downloadIcon;
 
     public void Bind(LibraryEntry entry)
     {
@@ -98,8 +99,31 @@ public class LibraryRow : MonoBehaviour
         {
             case RowState.Queued: ActionLabel.text = "Queued"; break;
             case RowState.Active: ActionLabel.text = Mathf.RoundToInt(fraction * 100) + "%"; break;
-            default: ActionLabel.text = isPatreon ? "Patreon" : "Download"; break;
+            default: ActionLabel.text = isPatreon ? "Patreon" : string.Empty; break;
         }
+        //A ready download shows the download symbol instead of the word (Patreon rows are links, so they keep their word)
+        ShowDownloadIcon(state == RowState.Ready && !isPatreon);
+    }
+
+    private void ShowDownloadIcon(bool show)
+    {
+        if(downloadIcon == null)
+        {
+            var texture = Resources.Load<Texture2D>("Icons/download");
+            if(texture == null) { if(show) { ActionLabel.text = "Download"; } return; }   //no symbol: keep the word
+            var go = new GameObject("DownloadIcon", typeof(RectTransform));
+            go.transform.SetParent(ActionButton.transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(40f, 40f);
+            downloadIcon = go.AddComponent<Image>();
+            downloadIcon.sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+            downloadIcon.preserveAspect = true;
+            downloadIcon.raycastTarget = false;
+        }
+        downloadIcon.color = ActionLabel.color;
+        downloadIcon.gameObject.SetActive(show);
     }
 
     private void Capture()

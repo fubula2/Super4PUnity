@@ -3,20 +3,15 @@ using UnityEngine.UI;
 
 //The menu is laid out for a 16:9 screen. On a wider or taller screen the canvas gets extra width or height, which would
 //leave everything pushed to one side. This keeps the laid-out content in a reference-sized area in the middle instead.
+//It is always done, because the window can change shape after the menu opens (full screen, a new size).
 public static class CanvasContentCentering
 {
-    private const float Tolerance = 0.02f;
-
     public static RectTransform Apply(Canvas canvas)
     {
         var scaler = canvas.GetComponent<CanvasScaler>();
-        if(scaler == null || scaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize || Screen.height <= 0) { return null; }
+        if(scaler == null || scaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize) { return null; }
 
         var reference = scaler.referenceResolution;
-        var screenAspect = (float)Screen.width / Screen.height;
-        var referenceAspect = reference.x / reference.y;
-        if(Mathf.Abs(screenAspect / referenceAspect - 1f) < Tolerance) { return null; }
-
         var holderObject = new GameObject("CenteredContent", typeof(RectTransform));
         var holder = (RectTransform)holderObject.transform;
         holder.SetParent(canvas.transform, false);
