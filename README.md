@@ -8,10 +8,10 @@ Get the latest build from the [Releases](../../releases) page. Each download is 
 
 | Platform | File | Status |
 |---|---|---|
-| Windows 10/11 (64-bit) | `Super4PUnity_v2.3.0_windows_x64.zip` | Tested |
-| macOS (Apple silicon) | `Super4PUnity_v2.3.0_macOS_arm64.zip` | Tested |
-| Android 8+ (64-bit) | `Super4PUnity_v2.3.0_android_arm64.apk` | Tested |
-| Linux (64-bit) | `Super4PUnity_v2.3.0_linux_x64.zip` | **Beta** |
+| Windows 10/11 (64-bit) | `Super4PUnity_v2.4.0_windows_x64.zip` | Working |
+| macOS (Apple silicon) | `Super4PUnity_v2.4.0_macOS_arm64.zip` | Working |
+| Android 8+ (64-bit) | `Super4PUnity_v2.4.0_android_arm64.apk` | Working |
+| Linux (64-bit) | `Super4PUnity_v2.4.0_linux_x64.zip` | Working |
 
 ## Features
 
@@ -31,7 +31,7 @@ Get the latest build from the [Releases](../../releases) page. Each download is 
 - **Windows:** unzip somewhere you can write to (not Program Files). If SmartScreen warns about an unknown publisher, choose More info, then Run anyway.
 - **macOS:** the app is not notarized. The first time, right-click it and choose Open.
 - **Android:** allow installing from unknown sources for your browser or file manager, then open the APK. Mods go in `Internal storage > Android > media > Super4PUnity.app > mods`. The Mods Folder button shows the path and opens it in the Files app.
-- **Linux (beta):** make `Super4PUnity.x86_64` executable and run it. Videos are converted once for playback, which needs `ffmpeg`; the app offers to download it if it is missing. The Mods Folder button does not work yet.
+- **Linux:** make `Super4PUnity.x86_64` executable and run it. Videos are converted once for playback, which needs `ffmpeg`; the app offers to download it if it is missing. The Mods Folder button does not work yet.
 
 ## Building
 
